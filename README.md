@@ -66,7 +66,8 @@ Vercel runs files in `api/` as plain Node ESM *without bundling*, so the TypeScr
 - Each player only receives a **redacted view**: other hands, committed quests, unrevealed battle cards, other
   players' draft packs and the decks are replaced by face-down placeholders (`hidden:*` ids).
 - AI seats are stepped by the connected clients (`aiStep` with the current room version; duplicates are no-ops).
-- Reconnect: the seat token is kept in `localStorage`, so a refresh rejoins automatically.
+- Reconnect: the address bar keeps `?room=CODE`, so a refresh, bookmark or the shared link always leads back to the room. Open it and enter **the same name** to get your seat back (also from another browser or device). The saved key in `localStorage` makes a plain refresh automatic, and ☰ Menu → Leave keeps your seat reserved. Names are compared case-insensitively, so everyone in a room needs a different name (friends-only trust: anyone who knows your name can take your seat).
+- God's Gifts is **simultaneous**: everyone marks a card from their own pack (change your mind freely), presses **Ready**, and the packs pass left once all seats are ready. AI seats pick after the humans. Other players' picks stay hidden.
 - If a friend disappears, the host can hand their seat to the AI (🤖 buttons in the top bar).
 - Undo works only right after your own action, while nothing hidden has been revealed and nobody has acted since.
 
