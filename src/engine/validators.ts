@@ -21,6 +21,8 @@ import type { Action, ActionType, GameState, PendingType, PlaceId, ProvinceId, F
 /** Which prompt each action answers. */
 export const ACTION_PENDING: Record<ActionType, PendingType> = {
   DRAFT_PICK: 'draft',
+  DRAFT_READY: 'draft',
+  DRAFT_UNREADY: 'draft',
   INVADE: 'action',
   MARCH: 'action',
   UPGRADE: 'action',
@@ -88,14 +90,26 @@ export function invadeError(s: GameState, clan: string, figureId: string, place:
 
 export function validate(s: GameState, a: Action): ErrorCode | null {
   const pend = s.pending;
-  if (!pend || pend.t !== ACTION_PENDING[a.type] || pend.clan !== a.clan) return 'wrongPrompt';
+  if (a.type === 'DRAFT_PICK' || a.type === 'DRAFT_READY' || a.type === 'DRAFT_UNREADY') {
+    // Gods' Gifts is simultaneous: any clan may act on its own pack, regardless of whom `pending` names.
+    if (s.phase !== 'gods' || !s.draft || !s.seats.includes(a.clan)) return 'wrongPrompt';
+  } else if (!pend || pend.t !== ACTION_PENDING[a.type] || pend.clan !== a.clan) {
+    return 'wrongPrompt';
+  }
   const p = s.players[a.clan];
 
   switch (a.type) {
     case 'DRAFT_PICK': {
-      const pack = s.draft?.packs[a.clan] ?? [];
+      if (s.draft!.ready.includes(a.clan)) return 'illegal';
+      const pack = s.draft!.packs[a.clan] ?? [];
       return pack.some((c) => c.uid === a.uid) ? null : 'badCard';
     }
+
+    case 'DRAFT_READY':
+      return s.draft!.chosen[a.clan] !== undefined && !s.draft!.ready.includes(a.clan) ? null : 'illegal';
+
+    case 'DRAFT_UNREADY':
+      return s.draft!.ready.includes(a.clan) ? null : 'illegal';
 
     case 'PASS':
       return null;

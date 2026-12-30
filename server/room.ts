@@ -351,13 +351,29 @@ async function rejoin(store: KV, meta: RoomMeta, token: string | undefined): Pro
   return seat ? joined(store, meta, seat, token) : null;
 }
 
+/**
+ * Friends-only trust: someone without a token who gives the exact name of a human seat gets that seat back
+ * (and its existing token), so a closed tab or a new device can resume from the room link + name.
+ */
+async function rejoinByName(store: KV, meta: RoomMeta, name: string): Promise<ApiOk | null> {
+  if (!name) return null;
+  const wanted = name.toLowerCase();
+  const seat = CLAN_IDS.find((c) => {
+    const s = meta.seats[c];
+    return s.kind === 'human' && s.name?.toLowerCase() === wanted;
+  });
+  const token = seat ? meta.seats[seat].token : undefined;
+  return seat && token ? joined(store, meta, seat, token) : null;
+}
+
 async function join(req: Req<'join'>, store: KV): Promise<ApiOk> {
-  const known = await rejoin(store, await loadMeta(store, req.code), req.token);
+  const peek = await loadMeta(store, req.code);
+  const known = (await rejoin(store, peek, req.token)) ?? (await rejoinByName(store, peek, req.name));
   if (known) return known;
 
   return withLock(store, req.code, async () => {
     const meta = await loadMeta(store, req.code);
-    const again = await rejoin(store, meta, req.token);
+    const again = (await rejoin(store, meta, req.token)) ?? (await rejoinByName(store, meta, req.name));
     if (again) return again;
 
     if (meta.started) throw new ApiError('started');
@@ -433,7 +449,9 @@ function act(req: Req<'act'>, store: KV): Promise<ApiOk> {
     const seat = requireSeat(meta, req.token);
     if (!meta.started) throw new ApiError('notStarted');
     const state = await loadGame(store, meta);
-    if (req.action.clan !== seat || state.pending?.clan !== seat) throw new ApiError('notYourTurn');
+    const isDraft = req.action.type === 'DRAFT_PICK' || req.action.type === 'DRAFT_READY' || req.action.type === 'DRAFT_UNREADY';
+    // Gods' Gifts is simultaneous, so draft actions don't have to wait for `pending`.
+    if (req.action.clan !== seat || (!isDraft && state.pending?.clan !== seat)) throw new ApiError('notYourTurn');
 
     let result: ReturnType<typeof reduce>;
     try {

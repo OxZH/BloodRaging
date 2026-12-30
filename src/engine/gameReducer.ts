@@ -10,7 +10,7 @@ import {
 } from './battle';
 import { defOf } from './effectRegistry';
 import { addLog, gainRage, pushFront, raiseStat, removeFromHand, startDestroy } from './mutators';
-import { afterDraftPick } from './phases';
+import { resolveDraftRound } from './phases';
 import { eligibleReserve, invadePlaces, isHornsFull, upgradeCost, invadeCost } from './selectors';
 import { runQueue } from './steps';
 import { validate } from './validators';
@@ -36,15 +36,31 @@ function invadeEffects(clan: Action['clan'], figureId: string, place: PlaceId): 
   return { k: 'invadeEffects', clan, figureId, place, stage: 0 };
 }
 
+function markReady(s: GameState, clan: Action['clan']): void {
+  const d = s.draft!;
+  if (!d.ready.includes(clan)) d.ready.push(clan);
+  if (s.seats.every((c) => d.ready.includes(c))) resolveDraftRound(s);
+}
+
 function apply(s: GameState, a: Action, pend: NonNullable<GameState['pending']>): void {
   const p = s.players[a.clan];
 
   switch (a.type) {
     case 'DRAFT_PICK': {
-      const pack = s.draft!.packs[a.clan];
-      const i = pack.findIndex((c) => c.uid === a.uid);
-      p.hand.push(pack.splice(i, 1)[0]);
-      afterDraftPick(s);
+      const d = s.draft!;
+      d.chosen[a.clan] = a.uid;
+      // AI seats commit immediately; humans press Ready (and may change their mind until then).
+      if (p.control === 'ai') markReady(s, a.clan);
+      return;
+    }
+
+    case 'DRAFT_READY':
+      markReady(s, a.clan);
+      return;
+
+    case 'DRAFT_UNREADY': {
+      const d = s.draft!;
+      d.ready = d.ready.filter((c) => c !== a.clan);
       return;
     }
 

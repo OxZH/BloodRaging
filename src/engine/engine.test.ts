@@ -90,6 +90,20 @@ describe('deck composition', () => {
     expect(ageDefs(1, false).some((d) => d.expansion)).toBe(false);
   });
 
+  it('never deals an expansion card when the toggle is off, and does when it is on', () => {
+    const expUids = (s: GameState) =>
+      [
+        ...[1, 2, 3].flatMap((a) => s.decks[a as Age]),
+        ...Object.values(s.draft?.packs ?? {}).flat(),
+      ].filter((c) => ALL_CARDS.find((d) => d.id === c.defId)?.expansion);
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const off = createGame({ ...defaultConfig(seed), controllers: aiControllers, includeExpansions: false });
+      expect(expUids(off)).toHaveLength(0);
+    }
+    const on = createGame({ ...defaultConfig(1), controllers: aiControllers, includeExpansions: true });
+    expect(expUids(on).length).toBeGreaterThan(0);
+  });
+
   it('has unique card instance ids and nine monsters across the base game', () => {
     const all = [1, 2, 3].flatMap((a) => buildDeck(a as Age, false));
     expect(new Set(all.map((c) => c.uid)).size).toBe(102);

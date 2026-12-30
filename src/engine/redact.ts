@@ -39,7 +39,10 @@ export function redactFor(state: GameState, viewer: ClanId): GameState {
     const p = out.players[clan];
     p.hand = mask(p.hand, SCOPE.hand, clan);
     p.quests = mask(p.quests, SCOPE.quests, clan);
-    if (out.draft) out.draft.packs[clan] = mask(out.draft.packs[clan], SCOPE.pack, clan);
+    if (out.draft) {
+      out.draft.packs[clan] = mask(out.draft.packs[clan], SCOPE.pack, clan);
+      delete out.draft.chosen[clan];
+    }
     const played = out.battle?.played[clan];
     if (out.battle && !out.battle.revealed && played) out.battle.played[clan] = mask(played, SCOPE.played, clan);
   }

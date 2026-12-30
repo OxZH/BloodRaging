@@ -325,8 +325,11 @@ export interface BattleReport {
 
 export interface DraftState {
   round: number;
-  cursor: number;
   packs: Record<ClanId, CardInstance[]>;
+  /** Card each clan has marked this round. Private until the round resolves; may be changed until Ready. */
+  chosen: Partial<Record<ClanId, string>>;
+  /** Clans that pressed Ready this round. When everyone is ready the picks resolve and the packs pass left. */
+  ready: ClanId[];
 }
 
 export interface GameState {
@@ -378,6 +381,8 @@ export interface GameState {
 
 export type Action =
   | { type: 'DRAFT_PICK'; clan: ClanId; uid: string }
+  | { type: 'DRAFT_READY'; clan: ClanId }
+  | { type: 'DRAFT_UNREADY'; clan: ClanId }
   | { type: 'INVADE'; clan: ClanId; figureId: string; place: PlaceId }
   | { type: 'MARCH'; clan: ClanId; from: ProvinceId; figureIds: string[]; to: ProvinceId }
   | { type: 'UPGRADE'; clan: ClanId; uid: string; replaceIndex?: number }

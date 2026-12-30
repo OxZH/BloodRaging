@@ -386,6 +386,8 @@ function draftScore(s: GameState, clan: ClanId, card: CardInstance, round: numbe
 }
 
 function chooseDraft(s: GameState, clan: ClanId): Action {
+  // A human seat driven by the AI (tests, autoplay) first marks a card, then presses Ready.
+  if (s.draft!.chosen[clan] !== undefined) return { type: 'DRAFT_READY', clan };
   const pack = s.draft!.packs[clan];
   let best = pack[0];
   let bestV = -Infinity;
@@ -759,7 +761,9 @@ function fallback(s: GameState): Action {
   const clan = pend.clan;
   switch (pend.t) {
     case 'draft':
-      return { type: 'DRAFT_PICK', clan, uid: s.draft!.packs[clan][0].uid };
+      return s.draft!.chosen[clan] !== undefined
+        ? { type: 'DRAFT_READY', clan }
+        : { type: 'DRAFT_PICK', clan, uid: s.draft!.packs[clan][0].uid };
     case 'action':
       return { type: 'PASS', clan };
     case 'discard':

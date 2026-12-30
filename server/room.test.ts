@@ -119,6 +119,17 @@ async function playUntil(room: Room, done: (s: GameState) => boolean, maxSteps =
 
 const isHidden = (uid: string): boolean => uid.startsWith(HIDDEN_UID_PREFIX);
 
+/** Every human seat marks its first pack card and presses Ready (in the given order). */
+async function humansReady(room: Room, order: ClanId[] = ['wolf', 'bear', 'raven']): Promise<void> {
+  const { api, code } = room;
+  for (const clan of order) {
+    const uid = (await api.state(code)).draft!.packs[clan][0].uid;
+    await api.ok({ op: 'act', code, token: room.tokens[clan]!, action: { type: 'DRAFT_PICK', clan, uid } });
+    const res = await api.ok({ op: 'act', code, token: room.tokens[clan]!, action: { type: 'DRAFT_READY', clan } });
+    expect(res.rejected).toBeUndefined();
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Lobby
 // ---------------------------------------------------------------------------------------------
@@ -315,15 +326,34 @@ describe('act', () => {
     expect(await api.version(code)).toBe(version);
   });
 
+  it('serialises concurrent actions from different seats so no update is lost', async () => {
+    const room = await startedRoom();
+    const { api, code, tokens } = room;
+    const version = await api.version(code);
+    const s0 = await api.state(code);
+    const pick = (clan: 'wolf' | 'bear'): Action => ({ type: 'DRAFT_PICK', clan, uid: s0.draft!.packs[clan][0].uid });
+
+    const results = await Promise.all([
+      api.ok({ op: 'act', code, token: tokens.wolf!, action: pick('wolf') }),
+      api.ok({ op: 'act', code, token: tokens.bear!, action: pick('bear') }),
+    ]);
+    expect(results.every((r) => r.rejected === undefined)).toBe(true);
+    const state = await api.state(code);
+    expect(Object.keys(state.draft!.chosen).sort()).toEqual(['bear', 'wolf']);
+    expect(await api.version(code)).toBe(version + 2);
+  });
+
   it('lets exactly one of two concurrent identical actions win', async () => {
     const room = await startedRoom({ firstPlayer: 'wolf' });
     const { api, code, tokens } = room;
+    const state = await playUntil(room, (s) => s.pending?.t === 'action' && tokens[s.pending.clan] !== undefined);
+    const clan = state.pending!.clan;
     const version = await api.version(code);
-    const action = chooseAction(await api.state(code))!;
+    const action: Action = { type: 'PASS', clan };
 
     const results = await Promise.all([
-      api.call({ op: 'act', code, token: tokens.wolf!, action }),
-      api.call({ op: 'act', code, token: tokens.wolf!, action }),
+      api.call({ op: 'act', code, token: tokens[clan]!, action }),
+      api.call({ op: 'act', code, token: tokens[clan]!, action }),
     ]);
     const won = results.filter((r) => r.ok && !r.rejected);
     const lost = results.filter((r) => !r.ok || r.rejected);
@@ -331,19 +361,78 @@ describe('act', () => {
     expect(lost).toHaveLength(1);
     expect(lost[0]).toEqual({ ok: false, error: 'notYourTurn' });
 
-    const state = await api.state(code);
-    expect(state.players.wolf.hand).toHaveLength(1);
-    expect(state.actionSeq).toBe(1);
+    expect((await api.state(code)).actionSeq).toBe(state.actionSeq + 1);
     expect(await api.version(code)).toBe(version + 1);
+  });
+});
+
+describe("simultaneous God's Gifts", () => {
+  it('lets seats pick and ready in any order and only passes the packs once everyone is ready', async () => {
+    const room = await startedRoom();
+    const { api, code, tokens } = room;
+    const s0 = await api.state(code);
+    const wolfPack = s0.draft!.packs.wolf.map((c) => c.uid);
+    const pickOf = (clan: ClanId, i = 0): Action => ({ type: 'DRAFT_PICK', clan, uid: s0.draft!.packs[clan][i].uid });
+
+    // Raven goes first; a ready seat cannot change its pick until it un-readies.
+    await api.ok({ op: 'act', code, token: tokens.raven!, action: pickOf('raven') });
+    await api.ok({ op: 'act', code, token: tokens.raven!, action: pickOf('raven', 1) });
+    expect((await api.ok({ op: 'act', code, token: tokens.raven!, action: { type: 'DRAFT_READY', clan: 'raven' } })).rejected).toBeUndefined();
+    expect((await api.ok({ op: 'act', code, token: tokens.raven!, action: pickOf('raven', 2) })).rejected).toBe('illegal');
+    // Ready needs a pick first.
+    expect((await api.ok({ op: 'act', code, token: tokens.wolf!, action: { type: 'DRAFT_READY', clan: 'wolf' } })).rejected).toBe('illegal');
+
+    // Wolf's view hides everyone else's choice but shows who is ready.
+    const wolfView = await api.ok({ op: 'act', code, token: tokens.wolf!, action: pickOf('wolf') });
+    expect(wolfView.view!.draft!.chosen).toEqual({ wolf: s0.draft!.packs.wolf[0].uid });
+    expect(wolfView.view!.draft!.ready).toEqual(['raven']);
+
+    await api.ok({ op: 'act', code, token: tokens.raven!, action: { type: 'DRAFT_UNREADY', clan: 'raven' } });
+    await humansReady(room, ['wolf', 'bear', 'raven']);
+    // The AI seat answers last (one aiStep), then the round resolves and the packs pass left.
+    let state = await api.state(code);
+    expect(state.pending).toEqual({ t: 'draft', clan: 'serpent' });
+    expect(state.draft!.round).toBe(0);
+    await api.ok({ op: 'aiStep', code, token: tokens.wolf!, expectVersion: await api.version(code) });
+    state = await api.state(code);
+    expect(state.draft!.round).toBe(1);
+    expect(state.draft!.ready).toEqual([]);
+    expect(state.draft!.chosen).toEqual({});
+    for (const c of state.seats) expect(state.players[c].hand).toHaveLength(1);
+    // Wolf's old pack moved one seat to the left (minus the card taken).
+    expect(state.draft!.packs.bear.map((c) => c.uid)).toEqual(wolfPack.filter((u) => u !== state.players.wolf.hand[0].uid));
+  });
+});
+
+describe('rejoin by name', () => {
+  it('returns the same seat and token for the exact name (any case), before and after the start', async () => {
+    const room = await lobby();
+    const { api, code, tokens } = room;
+    const before = await api.ok({ op: 'join', code, name: 'bea' });
+    expect(before.seat).toBe('bear');
+    expect(before.token).toBe(tokens.bear);
+
+    await api.ok({ op: 'start', code, token: tokens.wolf! });
+    const after = await api.ok({ op: 'join', code, name: ' RAE ' });
+    expect(after.seat).toBe('raven');
+    expect(after.token).toBe(tokens.raven);
+    expect(after.view!.phase).toBe('gods');
+    expect(await api.err({ op: 'join', code, name: 'Someone else' })).toBe('started');
   });
 });
 
 describe('aiStep', () => {
   it('ignores stale versions and non-AI prompts, otherwise runs exactly one step', async () => {
-    const room = await startedRoom({ firstPlayer: 'serpent' });
+    const room = await startedRoom();
     const { api, code, tokens } = room;
     const token = tokens.bear!;
+    // While a human is still unready the prompt belongs to a human, so nothing happens.
+    const idle = await api.ok({ op: 'aiStep', code, token, expectVersion: await api.version(code) });
+    expect(idle.changed).toBe(false);
+
+    await humansReady(room);
     const version = await api.version(code);
+    const seq = (await api.state(code)).actionSeq;
     const before = JSON.stringify(await api.rawGame(code));
 
     for (const stale of [version - 1, version + 1]) {
@@ -357,25 +446,27 @@ describe('aiStep', () => {
     const res = await api.ok({ op: 'aiStep', code, token, expectVersion: version });
     expect(res.changed).toBe(true);
     expect(res.room.version).toBe(version + 1);
-    expect((await api.state(code)).actionSeq).toBe(1);
+    expect((await api.state(code)).actionSeq).toBe(seq + 1);
 
-    // Next prompt (wolf's draft) belongs to a human: no-op even with the current version.
+    // Next round's prompt belongs to a human again: no-op even with the current version.
     const next = await api.ok({ op: 'aiStep', code, token, expectVersion: version + 1 });
     expect(next.changed).toBe(false);
     expect(await api.version(code)).toBe(version + 1);
   });
 
   it('runs one step even when several clients race with the same version', async () => {
-    const room = await startedRoom({ firstPlayer: 'serpent' });
+    const room = await startedRoom();
     const { api, code, tokens } = room;
+    await humansReady(room);
     const version = await api.version(code);
+    const seq = (await api.state(code)).actionSeq;
     const results = await Promise.all(
       [tokens.wolf!, tokens.bear!, tokens.raven!, tokens.wolf!].map((token) =>
         api.ok({ op: 'aiStep', code, token, expectVersion: version }),
       ),
     );
     expect(results.filter((r) => r.changed)).toHaveLength(1);
-    expect((await api.state(code)).actionSeq).toBe(1);
+    expect((await api.state(code)).actionSeq).toBe(seq + 1);
     expect(await api.version(code)).toBe(version + 1);
   });
 });

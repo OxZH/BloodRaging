@@ -1214,20 +1214,26 @@ function enterGods(s) {
   const deck = s.decks[s.age];
   const packs = {};
   for (const clan2 of orderFrom(s, s.firstPlayer)) packs[clan2] = deck.splice(0, DEAL_SIZE);
-  s.draft = { round: 0, cursor: 0, packs };
+  s.draft = { round: 0, packs, chosen: {}, ready: [] };
   addLog(s, "log.ageStart", { age: s.age });
 }
-function draftOrder(s) {
-  return orderFrom(s, s.firstPlayer);
+function setDraftPending(s) {
+  const waiting = s.seats.filter((c) => !s.draft.ready.includes(c));
+  const next = waiting.find((c) => s.players[c].control === "human") ?? waiting[0];
+  s.pending = next ? { t: "draft", clan: next } : null;
 }
-function afterDraftPick(s) {
+function resolveDraftRound(s) {
   const d = s.draft;
-  d.cursor += 1;
-  if (d.cursor < s.seats.length) return;
+  for (const clan2 of s.seats) {
+    const pack = d.packs[clan2];
+    const i = pack.findIndex((c) => c.uid === d.chosen[clan2]);
+    s.players[clan2].hand.push(pack.splice(i, 1)[0]);
+  }
   const next = {};
   for (const clan2 of s.seats) next[nextClan(s, clan2)] = d.packs[clan2];
   d.packs = next;
-  d.cursor = 0;
+  d.chosen = {};
+  d.ready = [];
   d.round += 1;
   if (d.round >= DRAFT_ROUNDS) {
     for (const clan2 of s.seats) s.hiddenDiscard.push(...d.packs[clan2]);
@@ -1283,7 +1289,7 @@ function advance(s) {
         enterAction(s);
         return;
       }
-      s.pending = { t: "draft", clan: draftOrder(s)[d.cursor] };
+      setDraftPending(s);
       return;
     }
     case "action":
@@ -1462,6 +1468,8 @@ function stepSum(s, clan2) {
 // src/engine/validators.ts
 var ACTION_PENDING = {
   DRAFT_PICK: "draft",
+  DRAFT_READY: "draft",
+  DRAFT_UNREADY: "draft",
   INVADE: "action",
   MARCH: "action",
   UPGRADE: "action",
@@ -1505,13 +1513,22 @@ function invadeError(s, clan2, figureId, place, free) {
 }
 function validate(s, a) {
   const pend = s.pending;
-  if (!pend || pend.t !== ACTION_PENDING[a.type] || pend.clan !== a.clan) return "wrongPrompt";
+  if (a.type === "DRAFT_PICK" || a.type === "DRAFT_READY" || a.type === "DRAFT_UNREADY") {
+    if (s.phase !== "gods" || !s.draft || !s.seats.includes(a.clan)) return "wrongPrompt";
+  } else if (!pend || pend.t !== ACTION_PENDING[a.type] || pend.clan !== a.clan) {
+    return "wrongPrompt";
+  }
   const p = s.players[a.clan];
   switch (a.type) {
     case "DRAFT_PICK": {
-      const pack = s.draft?.packs[a.clan] ?? [];
+      if (s.draft.ready.includes(a.clan)) return "illegal";
+      const pack = s.draft.packs[a.clan] ?? [];
       return pack.some((c) => c.uid === a.uid) ? null : "badCard";
     }
+    case "DRAFT_READY":
+      return s.draft.chosen[a.clan] !== void 0 && !s.draft.ready.includes(a.clan) ? null : "illegal";
+    case "DRAFT_UNREADY":
+      return s.draft.ready.includes(a.clan) ? null : "illegal";
     case "PASS":
       return null;
     case "INVADE":
@@ -1919,6 +1936,7 @@ function draftScore(s, clan2, card, round) {
   return v + noise(s, card.uid.length + round) * 0.2;
 }
 function chooseDraft(s, clan2) {
+  if (s.draft.chosen[clan2] !== void 0) return { type: "DRAFT_READY", clan: clan2 };
   const pack = s.draft.packs[clan2];
   let best = pack[0];
   let bestV = -Infinity;
@@ -2240,7 +2258,7 @@ function fallback(s) {
   const clan2 = pend.clan;
   switch (pend.t) {
     case "draft":
-      return { type: "DRAFT_PICK", clan: clan2, uid: s.draft.packs[clan2][0].uid };
+      return s.draft.chosen[clan2] !== void 0 ? { type: "DRAFT_READY", clan: clan2 } : { type: "DRAFT_PICK", clan: clan2, uid: s.draft.packs[clan2][0].uid };
     case "action":
       return { type: "PASS", clan: clan2 };
     case "discard":
@@ -2478,14 +2496,26 @@ function reduce(state, action) {
 function invadeEffects(clan2, figureId, place) {
   return { k: "invadeEffects", clan: clan2, figureId, place, stage: 0 };
 }
+function markReady(s, clan2) {
+  const d = s.draft;
+  if (!d.ready.includes(clan2)) d.ready.push(clan2);
+  if (s.seats.every((c) => d.ready.includes(c))) resolveDraftRound(s);
+}
 function apply(s, a, pend) {
   const p = s.players[a.clan];
   switch (a.type) {
     case "DRAFT_PICK": {
-      const pack = s.draft.packs[a.clan];
-      const i = pack.findIndex((c) => c.uid === a.uid);
-      p.hand.push(pack.splice(i, 1)[0]);
-      afterDraftPick(s);
+      const d = s.draft;
+      d.chosen[a.clan] = a.uid;
+      if (p.control === "ai") markReady(s, a.clan);
+      return;
+    }
+    case "DRAFT_READY":
+      markReady(s, a.clan);
+      return;
+    case "DRAFT_UNREADY": {
+      const d = s.draft;
+      d.ready = d.ready.filter((c) => c !== a.clan);
       return;
     }
     case "PASS":
@@ -2669,7 +2699,10 @@ function redactFor(state, viewer) {
     const p = out.players[clan2];
     p.hand = mask(p.hand, SCOPE.hand, clan2);
     p.quests = mask(p.quests, SCOPE.quests, clan2);
-    if (out.draft) out.draft.packs[clan2] = mask(out.draft.packs[clan2], SCOPE.pack, clan2);
+    if (out.draft) {
+      out.draft.packs[clan2] = mask(out.draft.packs[clan2], SCOPE.pack, clan2);
+      delete out.draft.chosen[clan2];
+    }
     const played = out.battle?.played[clan2];
     if (out.battle && !out.battle.revealed && played) out.battle.played[clan2] = mask(played, SCOPE.played, clan2);
   }
@@ -3103,12 +3136,23 @@ async function rejoin(store, meta2, token) {
   const seat = seatOf(meta2, token);
   return seat ? joined(store, meta2, seat, token) : null;
 }
+async function rejoinByName(store, meta2, name) {
+  if (!name) return null;
+  const wanted = name.toLowerCase();
+  const seat = CLAN_IDS.find((c) => {
+    const s = meta2.seats[c];
+    return s.kind === "human" && s.name?.toLowerCase() === wanted;
+  });
+  const token = seat ? meta2.seats[seat].token : void 0;
+  return seat && token ? joined(store, meta2, seat, token) : null;
+}
 async function join(req, store) {
-  const known = await rejoin(store, await loadMeta(store, req.code), req.token);
+  const peek = await loadMeta(store, req.code);
+  const known = await rejoin(store, peek, req.token) ?? await rejoinByName(store, peek, req.name);
   if (known) return known;
   return withLock(store, req.code, async () => {
     const meta2 = await loadMeta(store, req.code);
-    const again = await rejoin(store, meta2, req.token);
+    const again = await rejoin(store, meta2, req.token) ?? await rejoinByName(store, meta2, req.name);
     if (again) return again;
     if (meta2.started) throw new ApiError("started");
     if (!req.name) throw bad();
@@ -3173,7 +3217,8 @@ function act(req, store) {
     const seat = requireSeat(meta2, req.token);
     if (!meta2.started) throw new ApiError("notStarted");
     const state = await loadGame(store, meta2);
-    if (req.action.clan !== seat || state.pending?.clan !== seat) throw new ApiError("notYourTurn");
+    const isDraft = req.action.type === "DRAFT_PICK" || req.action.type === "DRAFT_READY" || req.action.type === "DRAFT_UNREADY";
+    if (req.action.clan !== seat || !isDraft && state.pending?.clan !== seat) throw new ApiError("notYourTurn");
     let result;
     try {
       result = reduce(state, req.action);

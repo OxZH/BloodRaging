@@ -31,23 +31,34 @@ export function enterGods(s: GameState): void {
   const deck = s.decks[s.age];
   const packs = {} as Record<ClanId, typeof deck>;
   for (const clan of orderFrom(s, s.firstPlayer)) packs[clan] = deck.splice(0, DEAL_SIZE);
-  s.draft = { round: 0, cursor: 0, packs };
+  s.draft = { round: 0, packs, chosen: {}, ready: [] };
   addLog(s, 'log.ageStart', { age: s.age });
 }
 
-export function draftOrder(s: GameState): ClanId[] {
-  return orderFrom(s, s.firstPlayer);
+/**
+ * Gods' Gifts is simultaneous: every clan marks a card from its own pack and presses Ready, in any order.
+ * `pending` only names who should answer next (humans first, then AIs) so drivers know whom to wait for;
+ * any unready clan may act (see validate()).
+ */
+export function setDraftPending(s: GameState): void {
+  const waiting = s.seats.filter((c) => !s.draft!.ready.includes(c));
+  const next = waiting.find((c) => s.players[c].control === 'human') ?? waiting[0];
+  s.pending = next ? { t: 'draft', clan: next } : null;
 }
 
-/** Called after a pick: advance the cursor, pass the packs left after each full round. */
-export function afterDraftPick(s: GameState): void {
+/** When every clan is ready: move the chosen cards to hands and pass the packs to the left. */
+export function resolveDraftRound(s: GameState): void {
   const d = s.draft!;
-  d.cursor += 1;
-  if (d.cursor < s.seats.length) return;
+  for (const clan of s.seats) {
+    const pack = d.packs[clan];
+    const i = pack.findIndex((c) => c.uid === d.chosen[clan]);
+    s.players[clan].hand.push(pack.splice(i, 1)[0]);
+  }
   const next = {} as typeof d.packs;
   for (const clan of s.seats) next[nextClan(s, clan)] = d.packs[clan];
   d.packs = next;
-  d.cursor = 0;
+  d.chosen = {};
+  d.ready = [];
   d.round += 1;
   if (d.round >= DRAFT_ROUNDS) {
     for (const clan of s.seats) s.hiddenDiscard.push(...d.packs[clan]);
@@ -120,7 +131,7 @@ export function advance(s: GameState): void {
         enterAction(s);
         return;
       }
-      s.pending = { t: 'draft', clan: draftOrder(s)[d.cursor] };
+      setDraftPending(s);
       return;
     }
     case 'action':
