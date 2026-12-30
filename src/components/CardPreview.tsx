@@ -24,8 +24,8 @@ export function CardPreview() {
   const theme = cardTheme(def);
 
   return (
-    <div data-ui className="fixed inset-0 z-[95] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={close}>
-      <div className="flex flex-col items-center gap-4" onClick={(e) => e.stopPropagation()}>
+    <div data-ui className="fixed inset-0 z-[95] flex overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" onClick={close}>
+      <div className="m-auto flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
         <CardView defId={preview.defId} size="xl" preview={false} glow />
         <div className="text-center text-xs text-white/60">
           <span className="font-bold" style={{ color: theme.color }}>

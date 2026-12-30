@@ -12,7 +12,7 @@ const DIMS: Record<CardSize, string> = {
   sm: 'w-[104px] h-[144px] text-[10px]',
   md: 'w-[142px] h-[200px] text-[11px]',
   lg: 'w-[200px] h-[280px] text-[13px]',
-  xl: 'w-[300px] h-[420px] text-[16px]',
+  xl: 'w-[300px] h-[420px] text-[16px] [@media(max-height:760px)]:h-[300px] [@media(max-height:760px)]:w-[214px] [@media(max-height:760px)]:text-[12px]',
 };
 
 interface Props {
