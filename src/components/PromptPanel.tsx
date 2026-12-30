@@ -37,7 +37,7 @@ export function PromptPanel() {
   const [picked, setPicked] = useState<string[]>([]);
   const [sac, setSac] = useState<{ open: boolean; ids: string[]; stat: StatId }>({ open: false, ids: [], stat: 'axes' });
   const pend: Pending | null = game.pending;
-  if (!pend || game.phase === 'gameover') return null;
+  if (!pend || game.phase === 'gameover' || pend.t === 'draft') return null;
 
   const clan = pend.clan;
   const mine = viewer === clan && game.players[clan].control === 'human';

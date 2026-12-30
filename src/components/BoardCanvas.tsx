@@ -25,7 +25,7 @@ export function BoardCanvas() {
   const select = useStore((s) => s.select);
   const act = useStore((s) => s.act);
   const viewer = useViewer();
-  const { drag, hoverPlace, inspect, focusPlace, focusTick, selectMode } = useUI();
+  const { drag, hoverPlace, inspect, focusPlace, focusTick, selectMode, sheetHeight } = useUI();
   const ui = useUI;
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -351,7 +351,7 @@ export function BoardCanvas() {
         </div>
       </div>
 
-      <div data-ui className="absolute bottom-2 left-2 z-10 flex gap-1.5">
+      <div data-ui className="absolute left-2 z-10 flex gap-1.5 transition-[bottom] duration-150" style={{ bottom: 8 + sheetHeight }}>
         <button className="rounded-md border border-edge bg-panel/90 px-2 py-1 text-xs hover:border-gold" onClick={fit} title={tr(lang, 'board.fit')}>
           ⤢ {tr(lang, 'board.fit')}
         </button>

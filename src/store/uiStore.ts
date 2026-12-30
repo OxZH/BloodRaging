@@ -14,6 +14,9 @@ export interface PreviewAction {
 }
 
 interface UIStore {
+  /** Height (px) of the draft bottom sheet covering the board, so board controls can stay above it. */
+  sheetHeight: number;
+  setSheetHeight: (h: number) => void;
   preview: { defId: string; actions: PreviewAction[] } | null;
   openPreview: (p: { defId: string; actions: PreviewAction[] }) => void;
   closePreview: () => void;
@@ -37,6 +40,8 @@ interface UIStore {
 }
 
 export const useUI = create<UIStore>((set) => ({
+  sheetHeight: 0,
+  setSheetHeight: (sheetHeight) => set({ sheetHeight }),
   preview: null,
   openPreview: (preview) => set({ preview }),
   closePreview: () => set({ preview: null }),
