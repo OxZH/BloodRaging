@@ -22,22 +22,38 @@ npm test             # 97+ tests: engine rules, AI full games, redaction, room A
 The board image lives at `public/board.jpg` (700×700). Replace it with your own scan if you like; use the
 ⚙ icon in the lobby (**Board calibration**) to line up village pins and change village counts.
 
-## Deploy to Vercel (online play with friends)
+## Deploy online (Netlify or Vercel)
 
-Vercel has no persistent WebSockets, so clients poll one serverless endpoint (`POST /api/room`) and game
-state lives in **Upstash Redis** (free tier is plenty for a few friends).
+Neither host keeps WebSocket connections open, so clients poll one serverless endpoint (`POST /api/room`) and
+game state lives in **Upstash Redis** (free tier is plenty for a few friends). The static site alone is *not*
+enough: without the function you get "The online API was not found on this site".
+
+Both hosts read the same env vars (either pair works):
+- `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or
+- `KV_REST_API_URL` + `KV_REST_API_TOKEN`
+
+Without them the API answers `storeNotConfigured` (the UI shows a hint). Rooms expire 24 h after the last move.
+
+### Netlify
+
+The repo already contains `netlify.toml` and the function `netlify/functions/room.mts` (served at `/api/room`;
+Netlify bundles it itself, so nothing needs committing).
+
+1. Create a free Redis database at [console.upstash.com](https://console.upstash.com) and copy its
+   **REST URL** and **REST token** (the *REST API* section, not the `redis://` URL).
+2. Netlify → *Site configuration → Environment variables*: add `UPSTASH_REDIS_REST_URL` and
+   `UPSTASH_REDIS_REST_TOKEN` (make sure they are available to **Functions**).
+3. Deploy from Git (build command `npm run build`, publish dir `dist` — already set in `netlify.toml`).
+   **Drag-and-drop uploads of `dist` do not include functions**; use Git or `netlify deploy --build --prod`.
+4. Open the site → **Online room → Create a room**.
+
+### Vercel
 
 1. Push this folder to a Git repo and import it in Vercel (framework preset **Vite** is picked up from `vercel.json`).
-2. In the Vercel project: **Storage → Create → Upstash Redis** (Marketplace) and connect it to the project.
-   This sets the env vars the server reads — either pair works:
-   - `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or
-   - `KV_REST_API_URL` + `KV_REST_API_TOKEN`
-3. Redeploy. Open the site → **Online room → Create a room**, send the invite link to friends.
-   Empty seats can be set to **AI** by the host. Rooms expire 24 h after the last move.
+2. *Storage → Create → Upstash Redis* (Marketplace) and connect it to the project; this sets the env vars above.
+3. Redeploy and use **Online room → Create a room**.
 
-Without those env vars the production API answers `storeNotConfigured` (the UI shows a hint).
-
-### Why `api/room.js` is committed
+#### Why `api/room.js` is committed (Vercel only)
 
 Vercel runs files in `api/` as plain Node ESM *without bundling*, so the TypeScript server code
 (`server/room.ts` + the shared game engine) is bundled by esbuild into one self-contained `api/room.js`.
@@ -69,5 +85,6 @@ src/data/     cards, map geometry, clans/stat tracks, pillage tokens
 src/engine/   pure rules engine, AI policy, redaction (no React)
 src/store/    Zustand stores (game + online session, UI)
 src/components/  React UI (board, draft, battle stage, prompts, lobby, room lobby…)
-server/       room API (store, handler); bundled to api/room.js
+server/       room API (store, handler); bundled to api/room.js for Vercel
+netlify/      Netlify Function wrapper (functions/room.mts) around the same room API
 ```

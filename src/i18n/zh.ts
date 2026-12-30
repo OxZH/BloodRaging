@@ -367,7 +367,7 @@ export const zh: Record<string, string> = {
   'top.room': '房间 {code}',
   'net.error': '连接错误',
   'net.network': '无法连接服务器，请检查网络。',
-  'net.noApi': '此处没有在线接口（请使用已部署的网站或 `npm run dev`）。',
+  'net.noApi': '此网站上找不到在线接口。请使用自带的 netlify.toml / vercel.json 部署（见 README），或使用 `npm run dev`。',
   'net.badResponse': '服务器返回了异常响应。',
   'net.noRoom': '该房间不存在（或已过期）。',
   'net.badToken': '你已被移出房间。',

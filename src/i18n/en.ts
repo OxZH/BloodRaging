@@ -380,7 +380,7 @@ export const en: Record<string, string> = {
   'top.room': 'Room {code}',
   'net.error': 'Connection error',
   'net.network': 'Cannot reach the server. Check your connection.',
-  'net.noApi': 'The online API is not available here (use the deployed site or `npm run dev`).',
+  'net.noApi': 'The online API was not found on this site. Deploy with the included netlify.toml / vercel.json (see README), or use `npm run dev`.',
   'net.badResponse': 'The server sent an unexpected response.',
   'net.noRoom': 'That room does not exist (or has expired).',
   'net.badToken': 'You were removed from the room.',
