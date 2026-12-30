@@ -5,7 +5,7 @@ import { CLAN_IDS } from '../engine/types';
 import { defaultConfig } from '../engine/setup';
 import { villageCapsFromGeometry } from '../data/mapOverrides';
 import { clanName, tr } from '../i18n';
-import { SPEEDS, useStore } from '../store/gameStore';
+import { SPEEDS, loadLastRoom, useStore } from '../store/gameStore';
 import { useUI } from '../store/uiStore';
 
 export function LangToggle() {
@@ -128,32 +128,55 @@ function OnlineSetup() {
   const joinRoom = useStore((s) => s.joinRoom);
   const busy = useStore((s) => s.busy);
   const [code, setCode] = useState('');
+  const [linked, setLinked] = useState(false);
+  const last = loadLastRoom();
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('room');
-    if (q) setCode(q.toUpperCase());
+    if (q) {
+      setCode(q.toUpperCase());
+      setLinked(true);
+    }
   }, []);
 
-  const n = name.trim() || 'Player';
+  const n = name.trim();
+  const canJoin = !busy && !!n && code.length >= 4;
+  const joinBtn = linked
+    ? 'rounded-xl bg-gold px-4 py-2 font-bold text-black hover:brightness-110 disabled:opacity-40'
+    : 'rounded-xl border border-gold px-4 py-2 font-bold text-gold hover:bg-gold/10 disabled:opacity-40';
+  const createBtn = linked
+    ? 'w-full rounded-xl border border-gold px-4 py-2 font-display font-bold text-gold hover:bg-gold/10 disabled:opacity-50'
+    : 'w-full rounded-xl bg-gold px-4 py-2.5 font-display text-lg font-bold text-black hover:brightness-110 disabled:opacity-50';
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-white/60">{tr(lang, 'online.intro')}</p>
+      {last && (
+        <button
+          disabled={busy}
+          className="w-full rounded-xl border border-emerald-400/50 bg-emerald-900/20 px-4 py-2 text-sm font-bold text-emerald-200 hover:bg-emerald-900/40 disabled:opacity-50"
+          onClick={() => void joinRoom(last.code, last.name)}
+        >
+          ↩ {tr(lang, 'online.resume', { code: last.code, name: last.name })}
+        </button>
+      )}
       <label className="flex flex-col gap-1 text-sm">
         {tr(lang, 'online.yourName')}
         <input className={field} value={name} maxLength={24} placeholder="Ragnar" onChange={(e) => setName(e.target.value)} />
       </label>
-      <button disabled={busy} className="w-full rounded-xl bg-gold px-4 py-2.5 font-display text-lg font-bold text-black hover:brightness-110 disabled:opacity-50" onClick={() => void createRoom(n)}>
-        {tr(lang, 'online.create')}
-      </button>
+      {linked && <p className="rounded-lg border border-gold/30 bg-gold/5 p-2 text-xs text-gold/90">{tr(lang, 'online.resumeHint', { code })}</p>}
       <div className="flex items-end gap-2">
         <label className="flex flex-1 flex-col gap-1 text-sm">
           {tr(lang, 'online.roomCode')}
           <input className={`${field} font-mono uppercase tracking-[0.3em]`} value={code} maxLength={5} placeholder="ABCDE" onChange={(e) => setCode(e.target.value.toUpperCase())} />
         </label>
-        <button disabled={busy || code.length < 4} className="rounded-xl border border-gold px-4 py-2 font-bold text-gold hover:bg-gold/10 disabled:opacity-40" onClick={() => void joinRoom(code, n)}>
+        <button disabled={!canJoin} title={n ? undefined : tr(lang, 'online.nameRequired')} className={joinBtn} onClick={() => void joinRoom(code, n)}>
           {tr(lang, 'online.join')}
         </button>
       </div>
+      <button disabled={busy || !n} title={n ? undefined : tr(lang, 'online.nameRequired')} className={createBtn} onClick={() => void createRoom(n)}>
+        {tr(lang, 'online.create')}
+      </button>
     </div>
   );
 }

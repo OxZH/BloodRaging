@@ -185,6 +185,43 @@ function saveSession(s: { code: string; token: string; seat: ClanId; name: strin
   }
 }
 
+const LAST_ROOM_KEY = 'bloodrage.lastRoom.v1';
+
+export interface LastRoom {
+  code: string;
+  name: string;
+}
+
+function saveLastRoom(r: LastRoom): void {
+  try {
+    localStorage.setItem(LAST_ROOM_KEY, JSON.stringify(r));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** The room the user was last in (kept after "Leave" so they can resume it with one click). */
+export function loadLastRoom(): LastRoom | null {
+  try {
+    const raw = localStorage.getItem(LAST_ROOM_KEY);
+    return raw ? (JSON.parse(raw) as LastRoom) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep `?room=CODE` in the address bar so a refresh, bookmark or shared link always leads back to the room. */
+function setRoomInUrl(code: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (code) url.searchParams.set('room', code);
+    else url.searchParams.delete('room');
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    /* ignore */
+  }
+}
+
 export const useStore = create<Store>((set, get) => {
   const errText = (code: string): string => {
     const lang = get().lang;
@@ -241,6 +278,9 @@ export const useStore = create<Store>((set, get) => {
     }
     const session: OnlineSession = { code: res.room.code, token: res.token, seat: res.seat, name, room: res.room, lastMyVersion: -1 };
     saveSession({ code: session.code, token: session.token, seat: session.seat, name });
+    saveLastRoom({ code: session.code, name });
+    setRoomInUrl(session.code);
+    get().setPlayerName(name);
     set({ online: session, game: res.view ?? null, screen: 'lobby', history: [], selection: { kind: 'none' }, report: null });
     if (res.view) set({ screen: 'game' });
     return true;
@@ -297,6 +337,8 @@ export const useStore = create<Store>((set, get) => {
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return;
         const game = JSON.parse(raw) as GameState;
+        // Saves from before the simultaneous draft have no ready/chosen bookkeeping.
+        if (game.draft && !game.draft.ready) game.draft = { ...game.draft, chosen: {}, ready: [] };
         set({ game, screen: 'game', history: [], unlocked: null, selection: { kind: 'none' }, report: null, paused: false, online: null });
       } catch {
         get().notify('Could not load the saved game.');
@@ -384,25 +426,40 @@ export const useStore = create<Store>((set, get) => {
       return enter(res, name);
     },
     rejoin: async () => {
+      let raw: string | null = null;
       try {
-        const raw = localStorage.getItem(SESSION_KEY);
-        if (!raw) return;
+        raw = localStorage.getItem(SESSION_KEY);
+      } catch {
+        /* ignore */
+      }
+      if (!raw) return;
+      try {
         const s = JSON.parse(raw) as { code: string; token: string; seat: ClanId; name: string };
+        // A link to a different room wins over the saved session.
+        const linked = new URLSearchParams(window.location.search).get('room');
+        if (linked && linked.toUpperCase() !== s.code) return;
         set({ connecting: true });
+        // The name lets the server hand the seat back even if the token is no longer valid.
         const res = await api({ op: 'join', code: s.code, name: s.name, token: s.token });
         if (res.ok) {
-          res.token = s.token;
+          res.token = res.token ?? s.token;
           res.seat = res.seat ?? s.seat;
           enter(res, s.name);
-        } else saveSession(null);
+        } else if (res.error === 'noRoom') {
+          saveSession(null);
+        } else {
+          // Network hiccups and server errors must not cost the player their way back.
+          get().notify(errText(res.error));
+        }
       } catch {
-        saveSession(null);
+        /* keep the saved session; the player can retry */
       } finally {
         set({ connecting: false });
       }
     },
     leaveRoom: () => {
       saveSession(null);
+      setRoomInUrl(null);
       set({ online: null, game: null, screen: 'lobby', report: null, selection: { kind: 'none' } });
     },
     pollOnce: async () => {
@@ -410,7 +467,12 @@ export const useStore = create<Store>((set, get) => {
       if (!online || get().busy) return;
       const res = await api({ op: 'poll', code: online.code, token: online.token, since: online.room.version });
       if (!res.ok) {
-        if (res.error === 'badToken' || res.error === 'noRoom') {
+        if (res.error === 'badToken') {
+          // Token no longer valid (e.g. seat changed hands): the name may still get the seat back.
+          const back = await api({ op: 'join', code: online.code, name: online.name });
+          if (back.ok && back.token && back.seat) enter(back, online.name);
+          else get().leaveRoom();
+        } else if (res.error === 'noRoom') {
           get().notify(errText(res.error));
           get().leaveRoom();
         }

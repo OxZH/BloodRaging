@@ -18,6 +18,7 @@ export function TopBar() {
   const hostToAI = useStore((s) => s.hostToAI);
   const notify = useStore((s) => s.notify);
   const [copied, setCopied] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const pend = game.pending;
   const isHost = !!online && online.seat === online.room.hostSeat;
   const canUndo = online ? online.lastMyVersion === online.room.version : history.length > 0;
@@ -41,12 +42,18 @@ export function TopBar() {
       <span className="rounded bg-black/40 px-2 py-0.5 text-xs font-bold">{tr(lang, 'top.age', { n: game.age })}</span>
       <span className="rounded bg-black/40 px-2 py-0.5 text-xs">{tr(lang, `phase.${game.phase}`)}</span>
       {game.doom && <span className="rounded bg-red-950/70 px-2 py-0.5 text-xs text-red-200">💀 {tr(lang, 'top.doom', { place: placeLabel(lang, game.doom) })}</span>}
-      {pend && game.phase !== 'gameover' && (
+      {pend && game.phase !== 'gameover' && game.phase !== 'gods' && (
         <span className="flex items-center gap-1.5 rounded bg-black/40 px-2 py-0.5 text-xs">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: CLANS[pend.clan].color }} />
           {tr(lang, 'top.turn', { clan: clanName(lang, pend.clan) })}
         </span>
       )}
+      {game.phase === 'gods' && game.draft && (
+        <span className="rounded bg-black/40 px-2 py-0.5 text-xs">
+          ✔ {tr(lang, 'top.ready', { n: game.draft.ready.length, m: game.seats.length })}
+        </span>
+      )}
+      {game.config.includeExpansions && <span className="rounded bg-fuchsia-900/70 px-2 py-0.5 text-xs text-fuchsia-200">EXP</span>}
       {online && (
         <button className="rounded bg-sky-950/70 px-2 py-0.5 font-mono text-xs text-sky-200 hover:bg-sky-900" onClick={() => void copyLink()} title="Copy invite link">
           {copied ? tr(lang, 'online.copied') : tr(lang, 'top.room', { code: online.code })}
@@ -75,10 +82,33 @@ export function TopBar() {
           {muted ? '🔇' : '🔊'}
         </button>
         <LangToggle />
-        <button className={btn} onClick={quit} title={tr(lang, 'top.quit')}>
+        <button className={btn} onClick={() => (online ? setConfirmLeave(true) : quit())} title={tr(lang, 'top.quit')}>
           ☰ {tr(lang, 'top.menu')}
         </button>
       </div>
+
+      {confirmLeave && (
+        <div data-ui className="fixed inset-0 z-[96] grid place-items-center bg-black/70 p-4" onClick={() => setConfirmLeave(false)}>
+          <div className="w-[420px] max-w-full rounded-2xl border border-gold/50 bg-panel p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="font-display text-lg font-bold text-gold">{tr(lang, 'online.leaveTitle')}</div>
+            <p className="mt-2 text-sm text-white/75">{tr(lang, 'online.leaveBody')}</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button className="rounded-lg bg-gold px-4 py-1.5 text-sm font-bold text-black" onClick={() => setConfirmLeave(false)}>
+                {tr(lang, 'online.leaveStay')}
+              </button>
+              <button
+                className="rounded-lg border border-white/30 px-4 py-1.5 text-sm hover:bg-white/10"
+                onClick={() => {
+                  setConfirmLeave(false);
+                  quit();
+                }}
+              >
+                {tr(lang, 'online.leaveGo')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

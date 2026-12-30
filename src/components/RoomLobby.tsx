@@ -127,7 +127,20 @@ export function RoomLobby() {
             </button>
           </div>
         ) : (
-          <div className="mt-4 animate-pulse text-center text-sm text-white/60">{tr(lang, 'online.waitHost')}</div>
+          <div className="mt-4 space-y-3">
+            <div className="rounded-xl border border-edge bg-panel2/60 p-3 text-sm">
+              <div className="mb-1 text-xs uppercase tracking-wide text-white/45">{tr(lang, 'online.settings')}</div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className={`rounded-full px-2 py-0.5 font-bold ${room.options.includeExpansions ? 'bg-fuchsia-900/70 text-fuchsia-200' : 'bg-black/40 text-white/60'}`}>
+                  {tr(lang, room.options.includeExpansions ? 'draft.expOn' : 'draft.expOff')}
+                </span>
+                <span className="rounded-full bg-black/40 px-2 py-0.5 text-white/70">
+                  {tr(lang, 'lobby.first')}: {room.options.firstPlayer === 'random' ? tr(lang, 'lobby.random') : clanName(lang, room.options.firstPlayer)}
+                </span>
+              </div>
+            </div>
+            <div className="animate-pulse text-center text-sm text-white/60">{tr(lang, 'online.waitHost')}</div>
+          </div>
         )}
         <div className="mt-3 flex justify-between text-xs">
           <button className="text-white/50 hover:text-white" onClick={leave}>
