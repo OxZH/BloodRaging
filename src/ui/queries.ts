@@ -37,6 +37,18 @@ export function marchTargets(s: GameState, clan: ClanId, from: string, ids: stri
   return out;
 }
 
+/**
+ * Next march selection for the "+ / − / All" buttons. `pool` are the figures that may march from the province,
+ * `current` the ids selected now. Anything in `current` that is not in `pool` is dropped.
+ */
+export function adjustMarchGroup(pool: string[], current: string[], op: 'more' | 'less' | 'all'): string[] {
+  const kept = current.filter((id) => pool.includes(id));
+  if (op === 'all') return [...pool];
+  if (op === 'less') return kept.slice(0, -1);
+  const next = pool.find((id) => !kept.includes(id));
+  return next ? [...kept, next] : kept;
+}
+
 export type SlotKey =
   | { kind: 'warrior' }
   | { kind: 'leader' }

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLANS } from '../data/clans';
 import { FJORDS, FJORD_IDS, PROVINCES, ALL_PROVINCES, isFjord, supportingFjord } from '../data/map';
-import { clanStrengthIn, figuresInProvinceArea, isDestroyed, isShipLike } from '../engine/selectors';
+import { clanStrengthIn, figuresInProvinceArea, isDestroyed, isShipLike, marchableFigures } from '../engine/selectors';
 import type { PlaceId, ProvinceId } from '../engine/types';
 import { clanName, placeLabel, tr } from '../i18n';
 import { useStore, useViewer } from '../store/gameStore';
 import { useUI } from '../store/uiStore';
 import { BOARD, anchorsOf, boardApi, nearestPlace, placeCenter, placedFigures, ALL_PLACES } from '../ui/geometry';
-import { invadeTargets, marchTargets } from '../ui/queries';
+import { adjustMarchGroup, invadeTargets, marchTargets } from '../ui/queries';
 import type { DropMap } from '../ui/queries';
 import { AgeTrack } from './AgeTrack';
 import { FjordLabel, ProvinceOverlay, ProvincePanel, rewardText } from './ProvinceOverlay';
@@ -310,6 +310,12 @@ export function BoardCanvas() {
                 data-token
                 className="absolute"
                 style={{ left: pos.x - 15, top: pos.y - 15, transition: 'left .35s ease, top .35s ease' }}
+                onDoubleClick={() => {
+                  // Double-click selects every figure of yours that can march from this province.
+                  if (!canMarch || !viewer) return;
+                  const all = marchableFigures(game, viewer, place as ProvinceId).map((f) => f.id);
+                  select({ kind: 'figures', from: place, ids: all });
+                }}
               >
                 <UnitToken
                   figure={figure}
@@ -391,14 +397,34 @@ export function BoardCanvas() {
           {tr(lang, 'board.selectOn')}
         </div>
       )}
-      {selection.kind === 'figures' && selection.from !== 'reserve' && (
-        <div data-ui className="absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-gold/60 bg-black/80 px-3 py-1 text-xs">
-          <span>{tr(lang, 'prompt.marchHelp', { n: selection.ids.length, from: placeLabel(lang, selection.from as PlaceId) })}</span>
-          <button className="rounded border border-white/20 px-1.5 hover:bg-white/10" onClick={() => select({ kind: 'none' })}>
-            {tr(lang, 'prompt.clearSel')}
-          </button>
-        </div>
-      )}
+      {selection.kind === 'figures' && selection.from !== 'reserve' && viewer && (() => {
+        const from = selection.from as ProvinceId;
+        const pool = marchableFigures(game, viewer, from).map((f) => f.id);
+        const set = (ids: string[]) => select(ids.length ? { kind: 'figures', from, ids } : { kind: 'none' });
+        const chip = 'rounded border border-white/25 px-2 py-0.5 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent';
+        return (
+          <div data-ui className="absolute left-1/2 top-2 z-10 flex max-w-[92%] -translate-x-1/2 flex-col items-center gap-1 rounded-lg border border-gold/60 bg-black/85 px-3 py-1.5 text-xs shadow-xl">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <span className="font-bold text-gold">
+                {tr(lang, 'march.title', { from: placeLabel(lang, from), n: selection.ids.length, total: pool.length })}
+              </span>
+              <button className={chip} disabled={selection.ids.length <= 1} title={tr(lang, 'march.less')} onClick={() => set(adjustMarchGroup(pool, selection.ids, 'less'))}>
+                −
+              </button>
+              <button className={chip} disabled={selection.ids.length >= pool.length} title={tr(lang, 'march.more')} onClick={() => set(adjustMarchGroup(pool, selection.ids, 'more'))}>
+                +
+              </button>
+              <button className={chip} disabled={selection.ids.length >= pool.length} onClick={() => set(adjustMarchGroup(pool, selection.ids, 'all'))}>
+                {tr(lang, 'march.all', { total: pool.length })}
+              </button>
+              <button className={chip} onClick={() => select({ kind: 'none' })}>
+                {tr(lang, 'prompt.clearSel')}
+              </button>
+            </div>
+            <div className="text-[10px] text-white/55">{tr(lang, 'march.help')}</div>
+          </div>
+        );
+      })()}
       {inspect && !isFjord(inspect) && (
         <div data-ui>
           <ProvincePanel id={inspect as ProvinceId} onClose={() => ui.getState().setInspect(null)} />

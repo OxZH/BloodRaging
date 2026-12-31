@@ -116,7 +116,7 @@ export const zh: Record<string, string> = {
   'badge.landOnly': '仅限陆地',
 
   'prompt.action': '{clan}，轮到你行动。把储备区的单位拖到棋盘上入侵，把卡牌拖到槽位上升级，或选择省份掠夺。',
-  'prompt.actionHint': '点击单位或卡牌选中，再点击金色区域。框选你的单位后拖动可行军。',
+  'prompt.actionHint': '点击你的单位可多选（双击其中一个可选中该省份的全部单位），然后把它们拖到某个省份，或点击金色区域。',
   'prompt.pass': '跳过（放弃 {n} 点怒气）',
   'prompt.pillage': '掠夺 {place}',
   'prompt.challenge': '挑战（再次掠夺，2 怒气）',
@@ -161,6 +161,11 @@ export const zh: Record<string, string> = {
   'prompt.totem': '氏族图腾',
   'prompt.marchHelp': '从 {from} 行军 {n} 个单位：放到某个省份上（消耗 1 怒气）。',
   'prompt.selected': '已选 {n} 个',
+  'march.title': '从 {from} 行军：已选 {n}/{total} 个',
+  'march.more': '再加一个单位',
+  'march.less': '去掉一个单位',
+  'march.all': '全部 {total} 个',
+  'march.help': '点击更多你的单位（或双击其中一个选中全部），然后拖到某个省份（消耗 1 怒气）或点击金色省份。',
   'prompt.clearSel': '清除',
   'prompt.cost': '费用 {n}',
 
