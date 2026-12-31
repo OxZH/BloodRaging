@@ -12,6 +12,7 @@ import { useUI } from './store/uiStore';
 import { ALL_PLACES, boardApi, nearestPlace } from './ui/geometry';
 import { parseSlotId } from './ui/queries';
 import { stageMarch } from './ui/marchFlow';
+import { finalScoreRows } from './ui/finalScores';
 import { requestUpgrade } from './ui/upgradeFlow';
 import { ActionLog } from './components/ActionLog';
 import { BattleReportModal, BattleStage } from './components/BattleStage';
@@ -40,7 +41,7 @@ function GameOver() {
   const lang = useStore((s) => s.lang);
   const quit = useStore((s) => s.quit);
   if (game.phase !== 'gameover' || !game.finalScores || !game.winner) return null;
-  const rows = [...game.seats].sort((a, b) => game.finalScores![b].total - game.finalScores![a].total);
+  const rows = finalScoreRows(game);
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/75">
       <div className="w-[480px] rounded-2xl border border-gold/60 bg-panel p-6 text-center shadow-2xl">
@@ -58,14 +59,14 @@ function GameOver() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((c) => (
-              <tr key={c} className={c === game.winner ? 'font-bold text-gold' : ''}>
-                <td className="py-1 text-left" style={{ color: CLANS[c].color }}>
-                  {clanName(lang, c)}
+            {rows.map((r) => (
+              <tr key={r.clan} className={r.clan === game.winner ? 'font-bold text-gold' : ''}>
+                <td className="py-1 text-left" style={{ color: CLANS[r.clan].color }}>
+                  {clanName(lang, r.clan)}
                 </td>
-                <td>{game.finalScores![c].glory - game.finalScores![c].bonus}</td>
-                <td>+{game.finalScores![c].bonus}</td>
-                <td className="text-lg">{game.finalScores![c].total}</td>
+                <td>{r.glory}</td>
+                <td>+{r.bonus}</td>
+                <td className="text-lg">{r.total}</td>
               </tr>
             ))}
           </tbody>
