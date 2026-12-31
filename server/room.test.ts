@@ -679,6 +679,20 @@ describe('stores', () => {
     expect(getStore({ KV_REST_API_URL: 'u', KV_REST_API_TOKEN: 't', NODE_ENV: 'production' })).toBeInstanceOf(UpstashStore);
     expect(getStore({ KV_REST_API_URL: 'u', UPSTASH_REDIS_REST_TOKEN: 't', NODE_ENV: 'production' })).toBeNull();
     expect(getStore({ NODE_ENV: 'production' })).toBeNull();
+    // Custom prefix chosen in Vercel's storage integration.
+    expect(getStore({ STORAGE_REST_API_URL: 'u', STORAGE_REST_API_TOKEN: 't', NODE_ENV: 'production' })).toBeInstanceOf(UpstashStore);
+    expect(getStore({ MY_UPSTASH_REDIS_REST_URL: 'u', MY_UPSTASH_REDIS_REST_TOKEN: 't', NODE_ENV: 'production' })).toBeInstanceOf(UpstashStore);
+    // Integration with a prefix also sets a read-only token and a plain redis:// URL, which must not confuse it.
+    expect(
+      getStore({
+        BLOODRAGE_KV_URL: 'rediss://x',
+        BLOODRAGE_KV_REST_API_URL: 'https://x',
+        BLOODRAGE_KV_REST_API_TOKEN: 'rw',
+        BLOODRAGE_KV_REST_API_READ_ONLY_TOKEN: 'ro',
+        NODE_ENV: 'production',
+      }),
+    ).toBeInstanceOf(UpstashStore);
+    expect(getStore({ STORAGE_REST_API_URL: 'u', NODE_ENV: 'production' })).toBeNull();
     expect(getStore({ NODE_ENV: 'development' })).toBeInstanceOf(MemoryStore);
     expect(getStore({})).toBeInstanceOf(MemoryStore);
   });
@@ -721,6 +735,16 @@ describe('http handler', () => {
     expect(res.statusCode).toBe(503);
     expect(JSON.parse(res.text)).toEqual({ ok: false, error: 'storeNotConfigured' });
     expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('GET ?diag reports the store kind and variable names but never their values', async () => {
+    stubProductionWithoutStore();
+    vi.stubEnv('STORAGE_REST_API_URL', 'https://secret-host.example');
+    const res = fakeRes();
+    await handler({ method: 'GET', url: '/api/room?diag' }, res);
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.text)).toMatchObject({ store: 'none', envNames: expect.arrayContaining(['STORAGE_REST_API_URL']) });
+    expect(res.text).not.toContain('secret-host');
   });
 
   it('accepts object or string bodies, requires POST and uses the memory store outside production', async () => {

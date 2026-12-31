@@ -15,7 +15,7 @@ import type {
   SeatKind,
   SeatPublic,
 } from '../src/online/protocol';
-import { getStore } from './store';
+import { diagnoseStore, getStore } from './store';
 import type { KV } from './store';
 
 // ---------------------------------------------------------------------------------------------
@@ -575,6 +575,7 @@ export async function handleRequest(req: ApiRequest, store: KV): Promise<Handler
 
 interface HttpRequest {
   method?: string;
+  url?: string;
   /** Pre-parsed by Vercel (object, string or bytes); absent on a raw Node request. */
   body?: unknown;
 }
@@ -619,6 +620,13 @@ async function readBody(req: HttpRequest): Promise<unknown> {
 }
 
 export default async function handler(req: HttpRequest, res: HttpResponse): Promise<void> {
+  if (req.method === 'GET' && /[?&]diag\b/.test(req.url ?? '')) {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify(diagnoseStore(process.env)));
+    return;
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return send(res, { status: 405, body: { ok: false, error: 'badRequest' } });

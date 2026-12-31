@@ -100,6 +100,9 @@ function sharedMemoryStore(): MemoryStore {
 /**
  * Upstash/Vercel KV when configured through env vars, an in-memory store outside production,
  * otherwise `null` (the handler then answers `storeNotConfigured`).
+ *
+ * The standard names are tried first. Vercel's storage integration lets you choose a custom prefix, so any
+ * `<PREFIX>..._REST_..._URL` variable with a matching `..._TOKEN` sibling is accepted as well.
  */
 export function getStore(env: Env): KV | null {
   const pairs: [string | undefined, string | undefined][] = [
@@ -109,6 +112,25 @@ export function getStore(env: Env): KV | null {
   for (const [url, token] of pairs) {
     if (url && token) return new UpstashStore(url, token);
   }
+  for (const [key, url] of Object.entries(env)) {
+    if (!url || !/REST.*URL$/.test(key)) continue;
+    const token = env[key.replace(/URL$/, 'TOKEN')];
+    if (token) return new UpstashStore(url, token);
+  }
   if (env.NODE_ENV !== 'production') return sharedMemoryStore();
   return null;
+}
+
+/**
+ * Safe configuration check for `GET /api/room?diag`: reports which store would be used and the NAMES (never the
+ * values) of storage-related variables the function can see.
+ */
+export function diagnoseStore(env: Env): { store: 'upstash' | 'memory' | 'none'; envNames: string[] } {
+  const store = getStore(env);
+  return {
+    store: store instanceof UpstashStore ? 'upstash' : store ? 'memory' : 'none',
+    envNames: Object.keys(env)
+      .filter((k) => /REDIS|KV_|UPSTASH|STORAGE/i.test(k))
+      .sort(),
+  };
 }

@@ -2892,8 +2892,20 @@ function getStore(env) {
   for (const [url, token] of pairs) {
     if (url && token) return new UpstashStore(url, token);
   }
+  for (const [key, url] of Object.entries(env)) {
+    if (!url || !/REST.*URL$/.test(key)) continue;
+    const token = env[key.replace(/URL$/, "TOKEN")];
+    if (token) return new UpstashStore(url, token);
+  }
   if (env.NODE_ENV !== "production") return sharedMemoryStore();
   return null;
+}
+function diagnoseStore(env) {
+  const store = getStore(env);
+  return {
+    store: store instanceof UpstashStore ? "upstash" : store ? "memory" : "none",
+    envNames: Object.keys(env).filter((k) => /REDIS|KV_|UPSTASH|STORAGE/i.test(k)).sort()
+  };
 }
 
 // server/room.ts
@@ -3348,6 +3360,13 @@ async function readBody(req) {
   return parseJson(text + decoder.decode());
 }
 async function handler(req, res) {
+  if (req.method === "GET" && /[?&]diag\b/.test(req.url ?? "")) {
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.end(JSON.stringify(diagnoseStore(process.env)));
+    return;
+  }
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return send(res, { status: 405, body: { ok: false, error: "badRequest" } });
