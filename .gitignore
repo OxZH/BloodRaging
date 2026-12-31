@@ -4,3 +4,6 @@ dist
 *.tsbuildinfo
 .shot*.png
 .env*
+
+# Local Netlify folder
+.netlify

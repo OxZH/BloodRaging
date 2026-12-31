@@ -198,6 +198,11 @@ function GameScreen() {
   );
 }
 
+/** How often online clients ask the server for changes (each request costs hosting credits). */
+const POLL_MS = 2000;
+/** Extra wait before a non-host client nudges the AI, so normally only the host's client does. */
+const AI_FALLBACK_MS = 3000;
+
 export default function App() {
   const game = useStore((s) => s.game);
   const online = useStore((s) => s.online);
@@ -215,12 +220,20 @@ export default function App() {
     void rejoin();
   }, [rejoin]);
 
-  // Online: poll for changes from other players.
+  // Online: poll for changes from other players. Every request costs hosting credits and Redis commands, so
+  // poll every 2 s and not at all while the tab is hidden (it catches up the moment the tab is shown again).
   const joined = !!online;
   useEffect(() => {
     if (!joined) return;
-    const id = setInterval(() => void pollOnce(), 1000);
-    return () => clearInterval(id);
+    const tick = () => {
+      if (!document.hidden) void pollOnce();
+    };
+    const id = setInterval(tick, POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, [joined, pollOnce]);
 
   // Local AI pacing.
@@ -232,14 +245,17 @@ export default function App() {
     return () => clearTimeout(id);
   }, [online, aiTurn, paused, report, speed, game?.actionSeq, stepAI]);
 
-  // Online AI pacing: every client nudges the server; stale `expectVersion` calls are harmless no-ops.
+  // Online AI pacing: the host's client drives the AI; the other clients only step in after a grace period, in
+  // case the host is away. Stale `expectVersion` calls are harmless no-ops, so this only saves requests.
   const roomVersion = online?.room.version;
   const aiSpeed = online?.room.options.aiSpeed ?? 700;
+  const isHost = !!online && online.seat === online.room.hostSeat;
   useEffect(() => {
     if (!online || !aiTurn || report) return;
-    const id = setTimeout(() => void onlineAiStep(), aiSpeed + Math.random() * 180);
+    const delay = aiSpeed + Math.random() * 180 + (isHost ? 0 : AI_FALLBACK_MS);
+    const id = setTimeout(() => void onlineAiStep(), delay);
     return () => clearTimeout(id);
-  }, [online, aiTurn, report, aiSpeed, roomVersion, onlineAiStep]);
+  }, [online, aiTurn, report, aiSpeed, isHost, roomVersion, onlineAiStep]);
 
   let body: React.ReactNode;
   if (online && !online.room.started) body = <RoomLobby />;
