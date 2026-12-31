@@ -11,6 +11,7 @@ import type { DragData } from './store/uiStore';
 import { useUI } from './store/uiStore';
 import { ALL_PLACES, boardApi, nearestPlace } from './ui/geometry';
 import { parseSlotId } from './ui/queries';
+import { stageMarch } from './ui/marchFlow';
 import { requestUpgrade } from './ui/upgradeFlow';
 import { ActionLog } from './components/ActionLog';
 import { BattleReportModal, BattleStage } from './components/BattleStage';
@@ -124,7 +125,8 @@ function GameScreen() {
       } else {
         const place = nearestPlace(pt, ALL_PROVINCES, 130);
         if (!place || place === data.from) return;
-        act({ type: 'MARCH', clan: viewer, from: data.from as ProvinceId, figureIds: data.ids, to: place as ProvinceId });
+        // Dropping only stages the march; the March bar's Confirm button (or Enter) carries it out.
+        stageMarch(viewer, data.from as ProvinceId, data.ids, place as ProvinceId);
       }
       return;
     }

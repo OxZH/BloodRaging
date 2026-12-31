@@ -123,7 +123,7 @@ export const en: Record<string, string> = {
 
   // Prompts
   'prompt.action': 'Your action, {clan}. Drag a Reserve figure onto the board to invade, drag a card onto a slot to upgrade, or pick a province to pillage.',
-  'prompt.actionHint': 'Click your figures to select several (double-click one to select all in that province), then drag them onto a province or click a gold zone.',
+  'prompt.actionHint': 'Click your figures to select several (double-click one to select all in that province), drag them onto a province or click a gold zone, then press Confirm march.',
   'prompt.pass': 'Pass (forfeit {n} Rage)',
   'prompt.pillage': 'Pillage {place}',
   'prompt.challenge': 'Challenge (re-pillage, 2 Rage)',
@@ -172,7 +172,11 @@ export const en: Record<string, string> = {
   'march.more': 'Add one more figure',
   'march.less': 'Remove one figure',
   'march.all': 'All {total}',
-  'march.help': 'Click more of your figures (or double-click one to select them all), then drag them onto a province (1 Rage) or click a gold province.',
+  'march.help': 'Click more of your figures (or double-click one to select them all), then drag them onto a province or click a gold province. You confirm before anything moves.',
+  'march.to': 'March {n} from {from} → {to} (1 Rage)',
+  'march.confirm': 'Confirm march',
+  'march.changeDest': 'Change destination',
+  'march.keys': 'Enter = confirm · Esc = pick another destination · +/− still change how many go.',
   'prompt.clearSel': 'Clear',
   'prompt.cost': 'Cost {n}',
 

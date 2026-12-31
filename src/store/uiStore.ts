@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PlaceId } from '../engine/types';
+import type { PlaceId, ProvinceId } from '../engine/types';
 import type { SlotKey } from '../ui/queries';
 
 export type DragData =
@@ -14,6 +14,9 @@ export interface PreviewAction {
 }
 
 interface UIStore {
+  /** A march whose destination was picked but not confirmed yet (origin kept so a re-selection elsewhere voids it). */
+  marchTarget: { from: string; to: ProvinceId } | null;
+  setMarchTarget: (t: { from: string; to: ProvinceId } | null) => void;
   /** Height (px) of the draft bottom sheet covering the board, so board controls can stay above it. */
   sheetHeight: number;
   setSheetHeight: (h: number) => void;
@@ -40,6 +43,8 @@ interface UIStore {
 }
 
 export const useUI = create<UIStore>((set) => ({
+  marchTarget: null,
+  setMarchTarget: (marchTarget) => set({ marchTarget }),
   sheetHeight: 0,
   setSheetHeight: (sheetHeight) => set({ sheetHeight }),
   preview: null,

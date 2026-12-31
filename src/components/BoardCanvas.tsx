@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLANS } from '../data/clans';
 import { FJORDS, FJORD_IDS, PROVINCES, ALL_PROVINCES, isFjord, supportingFjord } from '../data/map';
-import { clanStrengthIn, figuresInProvinceArea, isDestroyed, isShipLike, marchableFigures } from '../engine/selectors';
+import { clanStrengthIn, figuresAt, figuresInProvinceArea, isDestroyed, isShipLike, marchableFigures } from '../engine/selectors';
 import type { PlaceId, ProvinceId } from '../engine/types';
 import { clanName, placeLabel, tr } from '../i18n';
 import { useStore, useViewer } from '../store/gameStore';
 import { useUI } from '../store/uiStore';
-import { BOARD, anchorsOf, boardApi, nearestPlace, placeCenter, placedFigures, ALL_PLACES } from '../ui/geometry';
+import { BOARD, anchorsOf, boardApi, nearestPlace, placeCenter, placedFigures, tokenPosition, ALL_PLACES } from '../ui/geometry';
+import { cancelMarchTarget, confirmMarch, marchError, stageMarch, stagedMarchTo } from '../ui/marchFlow';
 import { adjustMarchGroup, invadeTargets, marchTargets } from '../ui/queries';
 import type { DropMap } from '../ui/queries';
 import { AgeTrack } from './AgeTrack';
 import { FjordLabel, ProvinceOverlay, ProvincePanel, rewardText } from './ProvinceOverlay';
-import { UnitToken } from './UnitToken';
+import { FigureDisc, UnitToken } from './UnitToken';
 
 interface View {
   x: number;
@@ -26,7 +27,7 @@ export function BoardCanvas() {
   const select = useStore((s) => s.select);
   const act = useStore((s) => s.act);
   const viewer = useViewer();
-  const { drag, hoverPlace, inspect, focusPlace, focusTick, selectMode, sheetHeight } = useUI();
+  const { drag, hoverPlace, inspect, focusPlace, focusTick, selectMode, sheetHeight, marchTarget } = useUI();
   const ui = useUI;
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -106,6 +107,32 @@ export function BoardCanvas() {
 
   const figures = useMemo(() => placedFigures(game), [game]);
 
+  // A staged march is void once the selection moves elsewhere or the game state changes.
+  const selFrom = selection.kind === 'figures' ? selection.from : null;
+  useEffect(() => {
+    const t = ui.getState().marchTarget;
+    if (t && t.from !== selFrom) ui.getState().setMarchTarget(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selFrom, game.actionSeq]);
+
+  // Enter confirms and Escape cancels a staged march.
+  const hasStagedMarch = myTurnAction && !!stagedMarchTo(selection, marchTarget);
+  useEffect(() => {
+    if (!hasStagedMarch || !viewer) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmMarch(viewer);
+      } else if (e.key === 'Escape') {
+        cancelMarchTarget();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hasStagedMarch, viewer]);
+
   // Legal drop targets for whatever is being dragged / selected / prompted.
   const targets: DropMap | null = useMemo(() => {
     if (!acting || !pend || !viewer) return null;
@@ -140,8 +167,8 @@ export function BoardCanvas() {
       }
       if (pend.t === 'action' && selection.kind === 'figures') {
         if (selection.from === 'reserve') act({ type: 'INVADE', clan: viewer, figureId: selection.ids[0], place });
-        else if (!isFjord(place)) {
-          act({ type: 'MARCH', clan: viewer, from: selection.from as ProvinceId, figureIds: selection.ids, to: place as ProvinceId });
+        else if (!isFjord(place) && place !== selection.from) {
+          stageMarch(viewer, selection.from as ProvinceId, selection.ids, place as ProvinceId);
         }
         return;
       }
@@ -227,6 +254,13 @@ export function BoardCanvas() {
 
   const selectedIds = selection.kind === 'figures' ? new Set(selection.ids) : new Set<string>();
   const sourcePlace = pend && 'place' in pend ? (pend.place as PlaceId) : game.battle?.place;
+  const marchTo = myTurnAction ? stagedMarchTo(selection, marchTarget) : null;
+  const marchFrom = marchTo && selection.kind === 'figures' ? (selection.from as ProvinceId) : null;
+  const marchErr = marchTo && marchFrom && viewer && selection.kind === 'figures' ? marchError(game, viewer, marchFrom, selection.ids, marchTo) : null;
+  const ghostSpots =
+    marchTo && selection.kind === 'figures'
+      ? selection.ids.map((id, i) => ({ figure: game.figures[id], pos: tokenPosition(marchTo, figuresAt(game, marchTo).length + i) }))
+      : [];
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-edge bg-[#0a0d12]">
@@ -281,6 +315,38 @@ export function BoardCanvas() {
                 const pts = isFjord(place) ? anchorsOf(place).slice(0, 4) : [...PROVINCES[place].villages, ...(PROVINCES[place].slots ?? PROVINCES[place].zone)];
                 return <g key={`t-${place}`}>{pts.map((pt, i) => circle(pt, isFjord(place) ? 26 : 32, `${place}-${i}`, info.ok, strong))}</g>;
               })}
+            {marchTo && marchFrom && (
+              <g>
+                <defs>
+                  <marker id="march-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 z" fill={marchErr ? '#f87171' : '#34d399'} />
+                  </marker>
+                </defs>
+                {anchorsOf(marchTo).map((a, i) => (
+                  <circle
+                    key={`mt-${i}`}
+                    cx={a.x}
+                    cy={a.y}
+                    r={30}
+                    fill={marchErr ? 'rgba(248,113,113,0.18)' : 'rgba(52,211,153,0.22)'}
+                    stroke={marchErr ? '#f87171' : '#34d399'}
+                    strokeWidth={2}
+                  />
+                ))}
+                <line
+                  x1={placeCenter(marchFrom).x}
+                  y1={placeCenter(marchFrom).y}
+                  x2={placeCenter(marchTo).x}
+                  y2={placeCenter(marchTo).y}
+                  stroke={marchErr ? '#f87171' : '#34d399'}
+                  strokeWidth={5}
+                  strokeLinecap="round"
+                  strokeDasharray="10 8"
+                  markerEnd="url(#march-head)"
+                  opacity={0.9}
+                />
+              </g>
+            )}
           </svg>
 
           {ALL_PROVINCES.map((id) => (
@@ -343,6 +409,12 @@ export function BoardCanvas() {
             />
           )}
 
+          {ghostSpots.map(({ figure, pos }) => (
+            <div key={`ghost-${figure.id}`} className="pointer-events-none absolute opacity-60" style={{ left: pos.x - 15, top: pos.y - 15 }}>
+              <FigureDisc figure={figure} size={30} />
+            </div>
+          ))}
+
           {hoverPlace && !drag && !isFjord(hoverPlace) && (
             <div
               className="pointer-events-none absolute z-10 w-40 rounded-md border border-white/15 bg-black/85 p-1.5 text-[10px] shadow-xl"
@@ -403,10 +475,17 @@ export function BoardCanvas() {
         const set = (ids: string[]) => select(ids.length ? { kind: 'figures', from, ids } : { kind: 'none' });
         const chip = 'rounded border border-white/25 px-2 py-0.5 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent';
         return (
-          <div data-ui className="absolute left-1/2 top-2 z-10 flex max-w-[92%] -translate-x-1/2 flex-col items-center gap-1 rounded-lg border border-gold/60 bg-black/85 px-3 py-1.5 text-xs shadow-xl">
+          <div
+            data-ui
+            className={`absolute left-1/2 top-2 z-10 flex max-w-[92%] -translate-x-1/2 flex-col items-center gap-1 rounded-lg border bg-black/85 px-3 py-1.5 text-xs shadow-xl ${
+              marchTo ? (marchErr ? 'border-red-500/70' : 'border-emerald-400/70') : 'border-gold/60'
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               <span className="font-bold text-gold">
-                {tr(lang, 'march.title', { from: placeLabel(lang, from), n: selection.ids.length, total: pool.length })}
+                {marchTo
+                  ? tr(lang, 'march.to', { from: placeLabel(lang, from), to: placeLabel(lang, marchTo), n: selection.ids.length })
+                  : tr(lang, 'march.title', { from: placeLabel(lang, from), n: selection.ids.length, total: pool.length })}
               </span>
               <button className={chip} disabled={selection.ids.length <= 1} title={tr(lang, 'march.less')} onClick={() => set(adjustMarchGroup(pool, selection.ids, 'less'))}>
                 −
@@ -417,11 +496,27 @@ export function BoardCanvas() {
               <button className={chip} disabled={selection.ids.length >= pool.length} onClick={() => set(adjustMarchGroup(pool, selection.ids, 'all'))}>
                 {tr(lang, 'march.all', { total: pool.length })}
               </button>
+              {marchTo ? (
+                <>
+                  <button
+                    disabled={!!marchErr}
+                    className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-bold text-black hover:brightness-110 disabled:opacity-40"
+                    onClick={() => confirmMarch(viewer)}
+                  >
+                    ✔ {tr(lang, 'march.confirm')}
+                  </button>
+                  <button className={chip} onClick={cancelMarchTarget}>
+                    ↶ {tr(lang, 'march.changeDest')}
+                  </button>
+                </>
+              ) : null}
               <button className={chip} onClick={() => select({ kind: 'none' })}>
                 {tr(lang, 'prompt.clearSel')}
               </button>
             </div>
-            <div className="text-[10px] text-white/55">{tr(lang, 'march.help')}</div>
+            <div className={`text-[10px] ${marchErr ? 'font-bold text-red-300' : 'text-white/55'}`}>
+              {marchErr ? tr(lang, `err.${marchErr}`) : tr(lang, marchTo ? 'march.keys' : 'march.help')}
+            </div>
           </div>
         );
       })()}
