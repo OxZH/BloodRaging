@@ -7,6 +7,7 @@ import { clanName, placeLabel, tr } from '../i18n';
 import type { Lang } from '../i18n';
 import { useStore } from '../store/gameStore';
 import type { DropInfo } from '../ui/queries';
+import { RewardToken } from './RewardToken';
 
 export function rewardText(lang: Lang, r: PillageReward): string {
   if (r.kind === 'stat') return tr(lang, 'reward.stat', { stat: tr(lang, `stat.${r.stat}`) });
@@ -41,7 +42,7 @@ interface Props {
   onInspect: () => void;
 }
 
-/** Labels, Pillage token, Doom marker and destroyed shading for a province (board pixel space). */
+/** Name chip, reward token and doom badge for a province (board pixel space). */
 export function ProvinceOverlay({ id, game, lang, drop, hovered, isDoom, onInspect }: Props) {
   const p = PROVINCES[id];
   const destroyed = isDestroyed(game, id);
@@ -50,47 +51,52 @@ export function ProvinceOverlay({ id, game, lang, drop, hovered, isDoom, onInspe
   const cap = villageCap(game, id);
   const badge = drop && !drop.ok && drop.reason ? tr(lang, BADGE_KEY[drop.reason] ?? 'badge.full') : null;
   const sub = lang === 'zh' ? p.name : p.zh;
+  const doomed = isDoom && !destroyed;
 
   return (
-    <div className="pointer-events-none absolute" style={{ left: p.label.x, top: p.label.y }}>
+    <>
       <div
-        className={`-translate-x-1/2 -translate-y-1/2 pointer-events-auto flex cursor-pointer flex-col items-center rounded-md border px-1.5 py-0.5 text-center shadow-lg backdrop-blur-sm transition ${
-          destroyed ? 'border-red-900 bg-black/80 opacity-90' : hovered ? 'border-gold bg-black/80' : 'border-white/20 bg-black/55'
-        }`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onInspect();
-        }}
+        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+        style={{ left: p.tokenPos.x, top: p.tokenPos.y }}
       >
-        <div className={`font-display text-[11px] font-bold leading-tight ${destroyed ? 'text-red-300 line-through' : 'text-white'}`}>
-          {lang === 'zh' ? p.zh : p.name}
-        </div>
-        <div className="text-[8px] leading-none text-white/55">{sub}</div>
-        {!destroyed && id !== 'yggdrasil' && (
-          <div className="mt-0.5 text-[8px] leading-none text-white/60">
-            {used}/{cap}
-          </div>
-        )}
-        {destroyed ? (
-          <div className="mt-0.5 text-[9px] font-bold uppercase text-red-400">{tr(lang, 'board.destroyed')}</div>
-        ) : (
-          <div
-            className="mt-0.5 rounded-full px-1.5 text-[8px] font-bold leading-[13px] text-black"
-            style={{ background: rewardColor(pill.reward), opacity: pill.pillaged ? 0.4 : 1 }}
-          >
-            {pill.pillaged ? `✔ ${tr(lang, 'board.pillaged')}` : rewardText(lang, pill.reward)}
-          </div>
-        )}
-        {badge && (
-          <div className="mt-0.5 rounded bg-red-950/90 px-1 text-[8px] font-bold uppercase text-red-300">{badge}</div>
-        )}
+        <RewardToken reward={pill.reward} pillaged={pill.pillaged} destroyed={destroyed} />
       </div>
-      {isDoom && !destroyed && (
-        <div className="absolute -right-4 -top-5 text-lg drop-shadow" title={tr(lang, 'board.doom')}>
-          💀
+
+      <div className="pointer-events-none absolute" style={{ left: p.label.x, top: p.label.y }}>
+        <div
+          className={`-translate-x-1/2 -translate-y-1/2 pointer-events-auto relative flex cursor-pointer flex-col items-center rounded-md border px-1.5 py-0.5 text-center shadow-lg backdrop-blur-sm transition ${
+            destroyed
+              ? 'border-red-900 bg-black/80 opacity-90'
+              : doomed
+                ? 'border-red-500 bg-red-950/80'
+                : hovered
+                  ? 'border-gold bg-black/80'
+                  : 'border-white/20 bg-black/55'
+          }`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onInspect();
+          }}
+        >
+          <div className={`whitespace-nowrap font-display text-[11px] font-bold leading-tight ${destroyed ? 'text-red-300 line-through' : 'text-white'}`}>
+            {doomed && <span className="mr-0.5">💀</span>}
+            {lang === 'zh' ? p.zh : p.name}
+            {!destroyed && id !== 'yggdrasil' && (
+              <span className="ml-1 text-[8px] font-normal text-white/60">
+                {used}/{cap}
+              </span>
+            )}
+          </div>
+          <div className="text-[8px] leading-none text-white/55">{destroyed ? tr(lang, 'board.destroyed') : sub}</div>
+          {badge && <div className="mt-0.5 rounded bg-red-950/90 px-1 text-[8px] font-bold uppercase text-red-300">{badge}</div>}
+          {doomed && (
+            <div className="absolute left-1/2 top-full z-10 -mt-px -translate-x-1/2 whitespace-nowrap rounded-b bg-red-600 px-1.5 text-[8px] font-bold uppercase leading-[11px] tracking-wide text-white">
+              {tr(lang, 'board.doomBadge')}
+            </div>
+          )}
         </div>
-      )}
-    </div>
+      </div>
+    </>
   );
 }
 

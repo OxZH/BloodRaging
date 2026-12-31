@@ -18,7 +18,7 @@ export function anchorsOf(place: PlaceId): Pt[] {
     return [f.label, ...f.zone, ...f.slots];
   }
   const p = PROVINCES[place];
-  return [...p.villages, ...p.zone, ...(p.slots ?? []), p.label];
+  return [...p.villages, ...p.zone, ...(p.slots ?? []), p.label, p.tokenPos];
 }
 
 export const ALL_PLACES: PlaceId[] = [...ALL_PROVINCES, ...FJORD_IDS];

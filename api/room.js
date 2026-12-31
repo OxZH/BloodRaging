@@ -29,7 +29,8 @@ var PROVINCES = {
       { x: 165, y: 187 },
       { x: 215, y: 244 }
     ],
-    label: { x: 256, y: 224 },
+    label: { x: 264, y: 222 },
+    tokenPos: { x: 212, y: 207 },
     zone: [{ x: 200, y: 205 }]
   },
   elvagar: {
@@ -43,7 +44,8 @@ var PROVINCES = {
       { x: 338, y: 78 },
       { x: 318, y: 200 }
     ],
-    label: { x: 330, y: 168 },
+    label: { x: 330, y: 170 },
+    tokenPos: { x: 325, y: 141 },
     zone: [{ x: 322, y: 140 }, { x: 300, y: 120 }]
   },
   angerboda: {
@@ -59,6 +61,7 @@ var PROVINCES = {
       { x: 474, y: 255 }
     ],
     label: { x: 470, y: 166 },
+    tokenPos: { x: 473, y: 199 },
     zone: [{ x: 474, y: 194 }, { x: 490, y: 170 }]
   },
   muspelheim: {
@@ -74,6 +77,7 @@ var PROVINCES = {
       { x: 513, y: 428 }
     ],
     label: { x: 536, y: 398 },
+    tokenPos: { x: 530, y: 369 },
     zone: [{ x: 532, y: 368 }, { x: 540, y: 340 }]
   },
   horgr: {
@@ -87,7 +91,8 @@ var PROVINCES = {
       { x: 374, y: 550 },
       { x: 440, y: 579 }
     ],
-    label: { x: 392, y: 520 },
+    label: { x: 388, y: 520 },
+    tokenPos: { x: 445, y: 510 },
     zone: [{ x: 448, y: 508 }, { x: 440, y: 540 }]
   },
   utgard: {
@@ -101,6 +106,7 @@ var PROVINCES = {
       { x: 324, y: 592 }
     ],
     label: { x: 282, y: 577 },
+    tokenPos: { x: 297, y: 548 },
     zone: [{ x: 297, y: 547 }]
   },
   andlang: {
@@ -114,7 +120,8 @@ var PROVINCES = {
       { x: 225, y: 457 },
       { x: 172, y: 547 }
     ],
-    label: { x: 178, y: 501 },
+    label: { x: 178, y: 511 },
+    tokenPos: { x: 176, y: 481 },
     zone: [{ x: 178, y: 470 }, { x: 160, y: 510 }]
   },
   gimle: {
@@ -129,7 +136,8 @@ var PROVINCES = {
       { x: 106, y: 377 },
       { x: 166, y: 391 }
     ],
-    label: { x: 180, y: 335 },
+    label: { x: 204, y: 338 },
+    tokenPos: { x: 153, y: 342 },
     zone: [{ x: 160, y: 335 }, { x: 135, y: 345 }]
   },
   yggdrasil: {
@@ -139,6 +147,7 @@ var PROVINCES = {
     region: "center",
     villages: [],
     label: { x: 332, y: 318 },
+    tokenPos: { x: 338, y: 369 },
     zone: [
       { x: 340, y: 340 },
       { x: 290, y: 300 },

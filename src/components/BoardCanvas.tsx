@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLANS } from '../data/clans';
-import { FJORDS, FJORD_IDS, PROVINCES, ALL_PROVINCES, isFjord } from '../data/map';
+import { FJORDS, FJORD_IDS, PROVINCES, ALL_PROVINCES, isFjord, supportingFjord } from '../data/map';
 import { clanStrengthIn, figuresInProvinceArea, isDestroyed, isShipLike } from '../engine/selectors';
 import type { PlaceId, ProvinceId } from '../engine/types';
 import { clanName, placeLabel, tr } from '../i18n';
@@ -9,7 +9,8 @@ import { useUI } from '../store/uiStore';
 import { BOARD, anchorsOf, boardApi, nearestPlace, placeCenter, placedFigures, ALL_PLACES } from '../ui/geometry';
 import { invadeTargets, marchTargets } from '../ui/queries';
 import type { DropMap } from '../ui/queries';
-import { FjordLabel, ProvinceOverlay, ProvincePanel } from './ProvinceOverlay';
+import { AgeTrack } from './AgeTrack';
+import { FjordLabel, ProvinceOverlay, ProvincePanel, rewardText } from './ProvinceOverlay';
 import { UnitToken } from './UnitToken';
 
 interface View {
@@ -262,6 +263,13 @@ export function BoardCanvas() {
             {FJORD_IDS.filter((f) => FJORDS[f].supports.every((s) => isDestroyed(game, s))).flatMap((f) =>
               anchorsOf(f).map((a, i) => <circle key={`df-${f}-${i}`} cx={a.x} cy={a.y} r={40} fill="rgba(0,0,0,0.72)" />),
             )}
+            {game.doom && !isDestroyed(game, game.doom) &&
+              [
+                ...anchorsOf(game.doom).map((a) => ({ a, r: 46 })),
+                ...(supportingFjord(game.doom) ? anchorsOf(supportingFjord(game.doom)!).map((a) => ({ a, r: 34 })) : []),
+              ].map(({ a, r }, i) => (
+                <circle key={`doom-${i}`} cx={a.x} cy={a.y} r={r} fill="rgba(220,38,38,0.2)" stroke="rgba(248,113,113,0.35)" strokeWidth={1.5} />
+              ))}
             {sourcePlace && !isFjord(sourcePlace) && (
               <circle cx={placeCenter(sourcePlace).x} cy={placeCenter(sourcePlace).y} r={80} fill="none" stroke="#ff6b4a" strokeWidth={2} strokeDasharray="6 6" />
             )}
@@ -334,6 +342,15 @@ export function BoardCanvas() {
               className="pointer-events-none absolute z-10 w-40 rounded-md border border-white/15 bg-black/85 p-1.5 text-[10px] shadow-xl"
               style={{ left: PROVINCES[hoverPlace].label.x + 36, top: PROVINCES[hoverPlace].label.y - 30 }}
             >
+              <div className="mb-1 flex items-center gap-1.5 border-b border-white/10 pb-1">
+                <span className="flex-1 text-white/70">
+                  {tr(lang, 'board.reward')}:{' '}
+                  <b className={game.pillage[hoverPlace as ProvinceId].pillaged ? 'text-white/45' : 'text-gold'}>
+                    {rewardText(lang, game.pillage[hoverPlace as ProvinceId].reward)}
+                  </b>
+                </span>
+                {game.pillage[hoverPlace as ProvinceId].pillaged && <span className="text-emerald-300">✔</span>}
+              </div>
               {game.seats.map((c) => {
                 const n = figuresInProvinceArea(game, hoverPlace as ProvinceId).filter((f) => f.owner === c).length;
                 return (
@@ -351,6 +368,7 @@ export function BoardCanvas() {
         </div>
       </div>
 
+      <AgeTrack />
       <div data-ui className="absolute left-2 z-10 flex gap-1.5 transition-[bottom] duration-150" style={{ bottom: 8 + sheetHeight }}>
         <button className="rounded-md border border-edge bg-panel/90 px-2 py-1 text-xs hover:border-gold" onClick={fit} title={tr(lang, 'board.fit')}>
           ⤢ {tr(lang, 'board.fit')}
